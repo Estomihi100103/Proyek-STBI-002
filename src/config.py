@@ -10,7 +10,7 @@ import nltk
 DEFAULT_CONFIG = {
     "db_path": "data/sqlite_db/chat_app.db",
     "chroma_path": "data/chroma_db",
-    "embedding_model": "models/text-embedding-004",
+    "embedding_model": "models/gemini-embedding-001",
     "llm_model": "gemini-2.0-flash",
     "chunk_size": 1024,
     "chunk_overlap": 100
@@ -23,14 +23,21 @@ def setup_environment():
     os.makedirs("data/chroma_db", exist_ok=True)
     os.makedirs("logs", exist_ok=True)
     
-    # Load environment variables
-    load_dotenv()
+    # Load environment variables with absolute path
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env_path = os.path.join(base_dir, '.env')
     
-    # Configure Gemini API
+    loaded = load_dotenv(dotenv_path=env_path, override=True)
+    if not loaded:
+        print(f"WARNING: .env file not found at {env_path}")
+    
+    # Configure Gemini API (Optional if only using OpenRouter)
     api_key = os.getenv("GOOGLE_API_KEY")
-    if not api_key:
-        raise ValueError("API key not found. Please set 'GOOGLE_API_KEY' in .env file.")
-    genai.configure(api_key=api_key)
+    if api_key:
+        genai.configure(api_key=api_key)
+        os.environ["GOOGLE_API_KEY"] = api_key
+    else:
+        print("WARNING: GOOGLE_API_KEY is not set. Document uploads (Embeddings) will fail.")
     
     # Download NLTK data if needed
     nltk.download('punkt', quiet=True)
@@ -45,7 +52,8 @@ def get_chroma_path():
 
 def get_api_key():
     """Get the Google API key"""
-    return os.getenv("GOOGLE_API_KEY")
+    key = os.getenv("GOOGLE_API_KEY")
+    return key.strip() if key else None
 
 def get_embedding_model():
     """Get the embedding model name"""

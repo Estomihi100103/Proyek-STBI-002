@@ -2,6 +2,11 @@
 Main Streamlit application for RAG Chatbot
 """
 import streamlit as st
+import torch
+try:
+    torch.classes.__path__ = [] # type: ignore
+except:
+    pass
 from streamlit_option_menu import option_menu
 from datetime import datetime
 from dotenv import load_dotenv
@@ -62,6 +67,26 @@ with st.sidebar:
         if "conversation_id" not in st.session_state:
             st.session_state['conversation_id'] = db.add_conversation("First Chat")
             st.session_state['chat_history'] = None  
+            
+    st.divider()
+    AVAILABLE_MODELS = [
+        "openrouter/free",
+        "google/gemma-4-31b-it:free",
+        "nvidia/nemotron-3-super-120b-a12b:free",
+        "google/gemini-2.0-flash-lite",
+        "google/gemini-2.5-flash"
+    ]
+    
+    current_model = st.session_state.get('selected_llm_model', 'openrouter/free')
+    default_idx = AVAILABLE_MODELS.index(current_model) if current_model in AVAILABLE_MODELS else 0
+    
+    selected_model = st.selectbox(
+        "🧠 Select AI Model",
+        options=AVAILABLE_MODELS,
+        index=default_idx,
+        key="model_selector"
+    )
+    st.session_state['selected_llm_model'] = selected_model
 
 retrieval_params = {
     "initial_k": 50,

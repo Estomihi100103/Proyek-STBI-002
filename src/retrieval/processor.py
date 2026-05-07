@@ -8,7 +8,7 @@ from typing import List, Dict, Any, Optional, Tuple
 import logging
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from rank_bm25 import BM25Okapi
 from nltk.tokenize import word_tokenize
 
@@ -44,9 +44,12 @@ class RetrievalProcessor:
         os.makedirs(self.persist_directory, exist_ok=True)
         
         # Initialize embedding model
-        self.embeddings = GoogleGenerativeAIEmbeddings(
-            model=get_embedding_model(),
-            google_api_key=get_api_key()
+        api_key = get_api_key()
+        if not api_key:
+            logger.error("GOOGLE_API_KEY is missing in RetrievalProcessor initialization")
+            
+        self.embeddings = HuggingFaceEmbeddings(
+            model_name="all-MiniLM-L6-v2"
         )
         
         # Initialize Chroma vector store
@@ -81,6 +84,11 @@ class RetrievalProcessor:
         try:
             # Extract text
             text = extract_text_from_file(file, file_type)
+            
+            if not text or len(text.strip()) == 0:
+                logger.error("No text could be extracted from the document.")
+                raise ValueError("Dokumen tidak berisi teks yang dapat diekstrak. Pastikan file bukan berupa gambar/scan murni.")
+                
             logger.info(f"Extracted text from {file_type} file, length: {len(text)}")
             
             # Chunk text
@@ -107,7 +115,7 @@ class RetrievalProcessor:
             
         except Exception as e:
             logger.error(f"Error processing document: {str(e)}", exc_info=True)
-            raise ValueError(f"Error processing document: {str(e)}")
+            raise ValueError(f"Gagal memproses dokumen: {str(e)}")
 
     def retrieve_context(self, 
                         query: str, 

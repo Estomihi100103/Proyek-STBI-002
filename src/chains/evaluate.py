@@ -9,15 +9,36 @@ class EvaluateDocs(BaseModel):
         description="Document is relevant to the question, 'yes' or 'no'"
     )
 
-def create_evaluate_chain() -> RunnableSequence:
+def create_evaluate_chain(google_api_key: str = None, model_name: str = None) -> RunnableSequence:
     """Creates a chain to evaluate document relevance."""
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-2.0-flash",
-        temperature=0,
-        max_tokens=None,
-        timeout=None,
-        max_retries=2,
-    )
+    from ..config import get_llm_model
+    import os
+    openrouter_api_key = os.environ.get("OPENROUTER_API_KEY")
+
+    # Use explicitly passed model_name if available, else fallback to config or default
+    final_model = model_name if model_name else get_llm_model()
+
+    if openrouter_api_key:
+        from langchain_openai import ChatOpenAI
+        llm = ChatOpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=openrouter_api_key,
+            model=final_model if "free" in final_model or "/" in final_model else f"google/{final_model}",
+            temperature=0,
+            max_tokens=None,
+            timeout=None,
+            max_retries=2,
+        )
+    else:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+        llm = ChatGoogleGenerativeAI(
+            model=get_llm_model(),
+            google_api_key=google_api_key,
+            temperature=0,
+            max_tokens=None,
+            timeout=None,
+            max_retries=2,
+        )
     structured_output = llm.with_structured_output(EvaluateDocs)
 
     system_prompt = """Anda adalah evaluator ahli untuk menilai apakah suatu dokumen relevan terhadap pertanyaan pengguna.

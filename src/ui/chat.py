@@ -1,4 +1,5 @@
 import streamlit as st
+import os
 from typing import Dict, Any, List
 from src.database import DatabaseManager
 from src.retrieval import RetrievalProcessor
@@ -14,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 import re
 from langchain.text_splitter import CharacterTextSplitter
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 
@@ -30,16 +31,7 @@ def render_chat_interface(db: DatabaseManager,
     """
     st.title("🤖 TalkBot")
     
-    # Initialize model
-    model = ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
-        google_api_key=get_api_key(),
-        temperature=0,
-        max_tokens=None,
-        timeout=None,
-        max_retries=2,
-    )
-    
+
     # Initialize chat history if needed
     if "chat_history" not in st.session_state or st.session_state['chat_history'] is None:
         st.session_state['chat_history'] = []
@@ -138,7 +130,7 @@ def evaluate(state: GraphState) -> GraphState:
     documents = state["documents"]
     conversation_id = state["conversation_id"]
     
-    evaluate_chain = create_evaluate_chain() # panggil fungsi create_evaluate_chain dari src/chains/evaluate.py untuk mendapat object  runnable sequence
+    evaluate_chain = create_evaluate_chain(google_api_key=get_api_key(), model_name=st.session_state.get('selected_llm_model')) # panggil fungsi create_evaluate_chain dari src/chains/evaluate.py untuk mendapat object  runnable sequence
     filtered_docs = []
     
     for doc in documents:
@@ -166,8 +158,29 @@ def search_online(state: GraphState) -> GraphState:
     question = state["question"]
     conversation_id = state["conversation_id"]
     
-    tavily_client = TavilySearchResults(max_results=10)
-    response = tavily_client.invoke({"query": question})
+    # Check if Tavily API Key is available
+    if not os.getenv("TAVILY_API_KEY"):
+        print("TAVILY_API_KEY not found. Skipping web search.")
+        return {
+            "question": question,
+            "documents": None,
+            "conversation_id": conversation_id,
+            "web_results": None,
+            "solution": "Maaf, pencarian web tidak dapat dilakukan karena TAVILY_API_KEY belum dikonfigurasi di file .env."
+        }
+
+    try:
+        tavily_client = TavilySearchResults(max_results=10)
+        response = tavily_client.invoke({"query": question})
+    except Exception as e:
+        print(f"Tavily search failed: {e}")
+        return {
+            "question": question,
+            "documents": None,
+            "conversation_id": conversation_id,
+            "web_results": None,
+            "solution": f"Terjadi kesalahan saat melakukan pencarian web: {str(e)}"
+        }
     
     # Ambil URL dari hasil search (cek jika 'url' ada)
     urls_search = [result.get("url") for result in response if result.get("url")]
@@ -251,7 +264,7 @@ def generate(state: GraphState) -> GraphState:
     print(f"Relevan Konteks: {documents}")
     
     context = "\n".join(documents) if documents else "No relevant information found."
-    generate_chain = create_generate_chain()
+    generate_chain = create_generate_chain(google_api_key=get_api_key(), model_name=st.session_state.get('selected_llm_model'))
     solution = generate_chain.invoke({"context": context, "question": question})
     
     return {
@@ -396,9 +409,8 @@ def embed_text(texts: List[str], task_type: str = "RETRIEVAL_DOCUMENT") -> List[
         List of vector embeddings
     """
     try:
-        embeddings = GoogleGenerativeAIEmbeddings(
-            model="models/text-embedding-004",
-            task_type=task_type
+        embeddings = HuggingFaceEmbeddings(
+            model_name="all-MiniLM-L6-v2"
         )
         vectors = embeddings.embed_documents(texts)
         return vectors
@@ -419,9 +431,8 @@ def embed_query(query: str, task_type: str = "RETRIEVAL_QUERY") -> np.ndarray:
         Vector embedding of the query
     """
     try:
-        embeddings = GoogleGenerativeAIEmbeddings(
-            model="models/text-embedding-004",
-            task_type=task_type
+        embeddings = HuggingFaceEmbeddings(
+            model_name="all-MiniLM-L6-v2"
         )
         vector = embeddings.embed_query(query)
         return vector
